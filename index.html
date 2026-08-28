@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Focus Dial</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --panel: #ffffff;
+    --ink: #1c2333;
+    --muted: #6b7385;
+    --line: #e3e6ec;
+    --accent: #ff5a3c;
+    --accent-soft: #ffe9e4;
+    --track: #e6e8ee;
+    --break: #2f9e78;
+    --break-soft: #e2f3ec;
+    --shadow: 0 10px 40px rgba(20, 26, 45, 0.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #10131a;
+      --panel: #181c26;
+      --ink: #eef1f7;
+      --muted: #8b93a7;
+      --line: #262b38;
+      --accent: #ff6b4d;
+      --accent-soft: #3a221c;
+      --track: #2a3040;
+      --break: #3bbd8c;
+      --break-soft: #1b2f28;
+      --shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 32px 16px 64px;
+  }
+  .wrap {
+    width: 100%;
+    max-width: 880px;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  @media (min-width: 760px) {
+    .wrap { grid-template-columns: 1.15fr 0.85fr; align-items: start; }
+  }
+  header { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 22px; letter-spacing: -0.02em; }
+  header .tag { color: var(--muted); font-size: 13px; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    box-shadow: var(--shadow);
+    padding: 24px;
+  }
+
+  .modes { display: flex; gap: 8px; margin-bottom: 20px; }
+  .modes button {
+    flex: 1;
+    padding: 9px 6px;
+    font-size: 13px;
+    font-weight: 600;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--muted);
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .modes button.active { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+  .modes button.break.active { background: var(--break-soft); color: var(--break); }
+
+  .dialwrap { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  svg.dial { width: 100%; max-width: 320px; height: auto; touch-action: none; cursor: grab; }
+  svg.dial.dragging { cursor: grabbing; }
+  .time { font-size: 52px; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .subtime { color: var(--muted); font-size: 13px; margin-top: -4px; }
+
+  .controls { display: flex; gap: 10px; margin-top: 22px; }
+  .controls button {
+    flex: 1;
+    padding: 13px;
+    font-size: 15px;
+    font-weight: 650;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+    transition: transform 0.08s ease, background 0.15s ease;
+  }
+  .controls button:active { transform: scale(0.97); }
+  .controls button.primary { background: var(--accent); border-color: transparent; color: #fff; }
+  .controls button.primary.break { background: var(--break); }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
+  .stat { text-align: center; padding: 12px 4px; background: var(--bg); border-radius: 14px; }
+  .stat .n { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stat .l { font-size: 11px; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: 0.04em; }
+
+  .streak { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--accent-soft); border-radius: 14px; margin-bottom: 20px; }
+  .streak .fire { font-size: 22px; }
+  .streak .txt { font-size: 13px; color: var(--ink); }
+  .streak .txt b { font-size: 15px; }
+
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 10px; }
+  .log { list-style: none; display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; }
+  .log li { display: flex; align-items: center; gap: 10px; font-size: 13px; padding: 8px 10px; border-radius: 10px; background: var(--bg); }
+  .log li .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+  .log li .dot.break { background: var(--break); }
+  .log li .when { color: var(--muted); margin-left: auto; font-variant-numeric: tabular-nums; }
+  .log .empty { color: var(--muted); font-style: italic; background: transparent; }
+
+  .hint { text-align: center; font-size: 12px; color: var(--muted); margin-top: 14px; }
+  footer { grid-column: 1 / -1; text-align: center; font-size: 12px; color: var(--muted); }
+  footer button { background: none; border: none; color: var(--muted); text-decoration: underline; cursor: pointer; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Focus Dial</h1>
+    <span class="tag">Arrastra el dial para fijar los minutos · Espacio = iniciar/pausar</span>
+  </header>
+
+  <section class="card">
+    <div class="modes" id="modes">
+      <button data-mode="focus" data-min="25" class="active">Enfoque</button>
+      <button data-mode="short" data-min="5" class="break">Descanso corto</button>
+      <button data-mode="long" data-min="15" class="break">Descanso largo</button>
+    </div>
+
+    <div class="dialwrap">
+      <svg class="dial" id="dial" viewBox="0 0 300 300" aria-label="Dial de tiempo">
+        <circle cx="150" cy="150" r="120" fill="none" stroke="var(--track)" stroke-width="14" />
+        <circle id="progress" cx="150" cy="150" r="120" fill="none" stroke="var(--accent)" stroke-width="14"
+                stroke-linecap="round" transform="rotate(-90 150 150)"
+                stroke-dasharray="753.98" stroke-dashoffset="0" />
+        <circle id="knob" cx="150" cy="30" r="13" fill="var(--panel)" stroke="var(--accent)" stroke-width="3" />
+        <text id="timeText" x="150" y="150" text-anchor="middle" dominant-baseline="central"
+              font-size="46" font-weight="700" fill="var(--ink)" font-family="inherit">25:00</text>
+        <text id="stateText" x="150" y="188" text-anchor="middle" font-size="13" fill="var(--muted)" font-family="inherit">listo</text>
+      </svg>
+    </div>
+
+    <div class="controls">
+      <button class="primary" id="startBtn">Iniciar</button>
+      <button id="resetBtn">Reiniciar</button>
+    </div>
+    <p class="hint">Consejo: mientras corre, arrastra el dial para ajustar sobre la marcha.</p>
+  </section>
+
+  <aside class="card">
+    <div class="streak" id="streakBox">
+      <span class="fire">🔥</span>
+      <span class="txt"><b id="streakN">0</b> días seguidos de enfoque</span>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="n" id="sSessions">0</div><div class="l">sesiones hoy</div></div>
+      <div class="stat"><div class="n" id="sMinutes">0</div><div class="l">min enfocado</div></div>
+      <div class="stat"><div class="n" id="sBreaks">0</div><div class="l">descansos</div></div>
+    </div>
+
+    <h2>Hoy</h2>
+    <ul class="log" id="log"><li class="empty">Aún no hay sesiones. ¡Empieza una!</li></ul>
+
+    <footer style="margin-top:18px">
+      <button id="clearBtn">Borrar historial de hoy</button>
+    </footer>
+  </aside>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var STORE = "focusDial.v1";
+  var R = 120, CIRC = 2 * Math.PI * R;
+
+  var el = {
+    dial: document.getElementById("dial"),
+    progress: document.getElementById("progress"),
+    knob: document.getElementById("knob"),
+    timeText: document.getElementById("timeText"),
+    stateText: document.getElementById("stateText"),
+    startBtn: document.getElementById("startBtn"),
+    resetBtn: document.getElementById("resetBtn"),
+    clearBtn: document.getElementById("clearBtn"),
+    modes: document.getElementById("modes"),
+    log: document.getElementById("log"),
+    sSessions: document.getElementById("sSessions"),
+    sMinutes: document.getElementById("sMinutes"),
+    sBreaks: document.getElementById("sBreaks"),
+    streakN: document.getElementById("streakN"),
+    streakBox: document.getElementById("streakBox")
+  };
+
+  var state = {
+    mode: "focus",
+    minutes: 25,
+    remaining: 25 * 60,   // seconds
+    running: false,
+    endAt: 0,
+    tick: null
+  };
+
+  // ---------- persistence ----------
+  function todayKey() {
+    var d = new Date();
+    return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+  }
+  function load() {
+    try { return JSON.parse(localStorage.getItem(STORE)) || {}; }
+    catch (e) { return {}; }
+  }
+  function save(data) {
+    try { localStorage.setItem(STORE, JSON.stringify(data)); } catch (e) {}
+  }
+  function getDB() {
+    var db = load();
+    if (!db.days) db.days = {};
+    if (!db.days[todayKey()]) db.days[todayKey()] = { sessions: [] };
+    return db;
+  }
+
+  // ---------- streak ----------
+  function computeStreak(db) {
+    var streak = 0;
+    var d = new Date();
+    for (var i = 0; i < 400; i++) {
+      var key = d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+      var day = db.days[key];
+      var hasFocus = day && day.sessions.some(function (s) { return s.mode === "focus"; });
+      if (hasFocus) {
+        streak++;
+      } else if (i === 0) {
+        // today not done yet — keep looking back from yesterday
+      } else {
+        break;
+      }
+      d.setDate(d.getDate() - 1);
+    }
+    return streak;
+  }
+
+  // ---------- rendering ----------
+  function fmt(sec) {
+    sec = Math.max(0, Math.round(sec));
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
+  }
+
+  function knobPos(fraction) {
+    // fraction 0..1 around the circle, starting at top, clockwise
+    var ang = fraction * 2 * Math.PI - Math.PI / 2;
+    return { x: 150 + R * Math.cos(ang), y: 150 + R * Math.sin(ang) };
+  }
+
+  function paint() {
+    var total = state.minutes * 60;
+    var frac = total > 0 ? state.remaining / total : 0;
+    el.progress.setAttribute("stroke-dashoffset", String(CIRC * (1 - frac)));
+    el.progress.setAttribute("stroke", state.mode === "focus" ? "var(--accent)" : "var(--break)");
+    el.knob.setAttribute("stroke", state.mode === "focus" ? "var(--accent)" : "var(--break)");
+    var p = knobPos(state.running ? frac : (state.minutes / 60));
+    el.knob.setAttribute("cx", p.x.toFixed(1));
+    el.knob.setAttribute("cy", p.y.toFixed(1));
+    el.timeText.textContent = fmt(state.remaining);
+    el.stateText.textContent = state.running ? "en marcha" : "listo";
+    el.startBtn.textContent = state.running ? "Pausar" : "Iniciar";
+    var isBreak = state.mode !== "focus";
+    el.startBtn.classList.toggle("break", isBreak);
+    document.title = (state.running ? fmt(state.remaining) + " · " : "") + "Focus Dial";
+  }
+
+  function renderStats() {
+    var db = getDB();
+    var sessions = db.days[todayKey()].sessions;
+    var focus = sessions.filter(function (s) { return s.mode === "focus"; });
+    var breaks = sessions.filter(function (s) { return s.mode !== "focus"; });
+    var mins = focus.reduce(function (a, s) { return a + s.minutes; }, 0);
+    el.sSessions.textContent = focus.length;
+    el.sMinutes.textContent = mins;
+    el.sBreaks.textContent = breaks.length;
+    el.streakN.textContent = computeStreak(db);
+
+    el.log.innerHTML = "";
+    if (!sessions.length) {
+      var li = document.createElement("li");
+      li.className = "empty";
+      li.textContent = "Aún no hay sesiones. ¡Empieza una!";
+      el.log.appendChild(li);
+      return;
+    }
+    sessions.slice().reverse().forEach(function (s) {
+      var li = document.createElement("li");
+      var dot = document.createElement("span");
+      dot.className = "dot" + (s.mode !== "focus" ? " break" : "");
+      var label = document.createElement("span");
+      var name = s.mode === "focus" ? "Enfoque" : (s.mode === "short" ? "Descanso corto" : "Descanso largo");
+      label.textContent = name + " · " + s.minutes + " min";
+      var when = document.createElement("span");
+      when.className = "when";
+      when.textContent = new Date(s.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      li.appendChild(dot); li.appendChild(label); li.appendChild(when);
+      el.log.appendChild(li);
+    });
+  }
+
+  // ---------- timer ----------
+  function loop() {
+    state.remaining = (state.endAt - Date.now()) / 1000;
+    if (state.remaining <= 0) {
+      state.remaining = 0;
+      finish();
+      return;
+    }
+    paint();
+  }
+
+  function start() {
+    if (state.running) return;
+    if (state.remaining <= 0) state.remaining = state.minutes * 60;
+    state.running = true;
+    state.endAt = Date.now() + state.remaining * 1000;
+    state.tick = setInterval(loop, 250);
+    paint();
+  }
+
+  function pause() {
+    if (!state.running) return;
+    state.running = false;
+    clearInterval(state.tick);
+    state.remaining = Math.max(0, (state.endAt - Date.now()) / 1000);
+    paint();
+  }
+
+  function reset() {
+    state.running = false;
+    clearInterval(state.tick);
+    state.remaining = state.minutes * 60;
+    paint();
+  }
+
+  function finish() {
+    state.running = false;
+    clearInterval(state.tick);
+    chime();
+    flash();
+    var db = getDB();
+    db.days[todayKey()].sessions.push({
+      mode: state.mode,
+      minutes: state.minutes,
+      at: Date.now()
+    });
+    save(db);
+    state.remaining = state.minutes * 60;
+    renderStats();
+    paint();
+  }
+
+  // ---------- sound + flash ----------
+  var actx = null;
+  function chime() {
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      var now = actx.currentTime;
+      [0, 0.18, 0.36].forEach(function (t, i) {
+        var o = actx.createOscillator(), g = actx.createGain();
+        o.type = "sine";
+        o.frequency.value = [660, 880, 1046][i];
+        g.gain.setValueAtTime(0.0001, now + t);
+        g.gain.exponentialRampToValueAtTime(0.35, now + t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + t + 0.4);
+        o.connect(g); g.connect(actx.destination);
+        o.start(now + t); o.stop(now + t + 0.42);
+      });
+    } catch (e) {}
+  }
+  function flash() {
+    document.body.animate(
+      [{ background: "var(--accent-soft)" }, { background: "var(--bg)" }],
+      { duration: 900, easing: "ease-out" }
+    );
+    if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+  }
+
+  // ---------- dial dragging ----------
+  var dragging = false;
+  function pointToMinutes(evt) {
+    var rect = el.dial.getBoundingClientRect();
+    var cx = rect.left + rect.width / 2;
+    var cy = rect.top + rect.height / 2;
+    var x = evt.clientX - cx, y = evt.clientY - cy;
+    var ang = Math.atan2(y, x) + Math.PI / 2;      // 0 at top, clockwise
+    if (ang < 0) ang += 2 * Math.PI;
+    var frac = ang / (2 * Math.PI);
+    var mins = Math.round(frac * 60);
+    if (mins < 1) mins = 1;
+    if (mins > 60) mins = 60;
+    return mins;
+  }
+  function onDrag(evt) {
+    if (!dragging) return;
+    evt.preventDefault();
+    var mins = pointToMinutes(evt);
+    state.minutes = mins;
+    if (!state.running) {
+      state.remaining = mins * 60;
+    } else {
+      // adjust running session, keeping elapsed time
+      var elapsed = state.minutes * 60 - Math.max(0, (state.endAt - Date.now()) / 1000);
+      var newRemaining = Math.max(1, mins * 60 - elapsed);
+      state.remaining = newRemaining;
+      state.endAt = Date.now() + newRemaining * 1000;
+    }
+    paint();
+  }
+  el.dial.addEventListener("pointerdown", function (e) {
+    dragging = true;
+    el.dial.classList.add("dragging");
+    el.dial.setPointerCapture(e.pointerId);
+    onDrag(e);
+  });
+  el.dial.addEventListener("pointermove", onDrag);
+  el.dial.addEventListener("pointerup", function (e) {
+    dragging = false;
+    el.dial.classList.remove("dragging");
+  });
+  el.dial.addEventListener("pointercancel", function () {
+    dragging = false;
+    el.dial.classList.remove("dragging");
+  });
+
+  // ---------- modes ----------
+  el.modes.addEventListener("click", function (e) {
+    var btn = e.target.closest("button");
+    if (!btn) return;
+    [].forEach.call(el.modes.children, function (b) { b.classList.remove("active"); });
+    btn.classList.add("active");
+    state.mode = btn.dataset.mode;
+    state.minutes = parseInt(btn.dataset.min, 10);
+    reset();
+  });
+
+  // ---------- buttons ----------
+  el.startBtn.addEventListener("click", function () {
+    state.running ? pause() : start();
+  });
+  el.resetBtn.addEventListener("click", reset);
+  el.clearBtn.addEventListener("click", function () {
+    if (!confirm("¿Borrar todas las sesiones de hoy?")) return;
+    var db = getDB();
+    db.days[todayKey()] = { sessions: [] };
+    save(db);
+    renderStats();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.code === "Space" && e.target === document.body) {
+      e.preventDefault();
+      state.running ? pause() : start();
+    }
+  });
+
+  // ---------- init ----------
+  reset();
+  renderStats();
+  paint();
+})();
+</script>
+</body>
+</html>
